@@ -182,7 +182,9 @@ One `Adw.PreferencesPage`:
 - `prefs.js` never imports St, Clutter or Shell modules. Use `close-request`, not `destroy`, for cleanup.
 
 ## Styling: stock GNOME by default, Andromeda when it's there
-The extension looks like stock GNOME 51 on its own: its `stylesheet.css` only sizes things (big number,
+The extension looks like stock GNOME 51 on its own. St ignores CSS `opacity` on labels, so muted text
+uses `stylesheet-dark.css` (`rgba(255,255,255,0.6)`) and `stylesheet-light.css` (`rgba(0,0,0,0.6)`), which GNOME
+loads per shell color scheme (verify in stock `extensionSystem.js`; the shell is dark by default). Its `stylesheet.css` only sizes things (big number,
 graph height, subtitle size, padding) and takes colors from the stock theme (`-st-accent-color`,
 `-st-accent-fg-color`, the foreground color, and alpha of it). It never references Andromeda and never
 checks for it in CSS.
@@ -204,6 +206,8 @@ of stylesheet load order, and they don't exist when Andromeda isn't installed. C
 | `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` | parts of a mode row |
 | `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` | hint row, temperature/fan row, E3 status block |
 | `axb35-power-qs-subtitle`, `axb35-power-qs-hint` | Q2 subtitles and hint |
+| `axb35-power-muted` | every secondary label (header subtitle, "limit" caption, status body, mode subtitles and watts, hint, sensors, graph caption) |
+| `axb35-power-linked` | on the indicator button while `link-power-mode` is on (Andromeda hides the stock Power Mode icon by it) |
 
 Toggle `axb35-power-mode-active` by add/remove of the class (no per-frame inline styles). Andromeda's
 side (spec 97 in the Andromeda repo, done after this extension exists): CSS + dynamic-color rules for these
