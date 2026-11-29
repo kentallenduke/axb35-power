@@ -27,6 +27,18 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
+if ! command -v flock >/dev/null 2>&1; then
+    echo 'This helper requires flock to change permissions.' >&2
+    exit 4
+fi
+
+# Hold the lock until both the rule and the live permissions have been handled.
+lock_umask=$(umask)
+umask 077
+exec 9>>/run/axb35-power-permission.lock
+umask "$lock_umask"
+flock -x 9
+
 case "$1" in
     install)
         mkdir -p /etc/udev/rules.d

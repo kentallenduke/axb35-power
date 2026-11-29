@@ -18,6 +18,8 @@ Draw comes from the amdgpu hwmon and is available independently of the [ec_su_ax
 
 Choose **Allow…** when prompted or in preferences to switch modes without a password. The prompt runs `pkexec /bin/sh -c <embedded script> axb35-power-permission install <group>`. The udev rule grants write access only to the EC's `power_mode` attribute, for the first of the `wheel`, `sudo` or `admin` groups your account belongs to. **Remove** in preferences authorizes the same script with the `remove` argument to delete the rule and restore the default permissions.
 
+The password prompt runs a setup script supplied by this extension. Anything already running as your account could also ask for your password, so approve the setup prompt only when you just clicked “Allow…”. System-wide installs can use the manual steps below instead.
+
 ### Install the udev rule by hand
 
 Choose an existing group your account belongs to. The commands below use `wheel` as the example. Substitute the same group in the rule and the `chgrp` command.

@@ -5,3 +5,7 @@
 .axb35-power-muted {
     color: rgba(255, 255, 255, 0.6);
 }
+
+.axb35-power-high-contrast .axb35-power-muted {
+    color: #ffffff;
+}
