@@ -66,6 +66,20 @@
     spacing: 8px;
 }
 
+.axb35-power-graph-caption > StLabel {
+    text-align: center;
+}
+
+.axb35-power-hint-icon,
+.axb35-power-settings-chevron {
+    icon-size: 14px;
+}
+
+.axb35-power-header-icon,
+.axb35-power-hint-icon {
+    -st-icon-style: symbolic;
+}
+
 .axb35-power-mode-title,
 .axb35-power-mode-watts {
     font-weight: bold;
@@ -81,4 +95,55 @@
 
 .axb35-power-permission-icon {
     icon-size: 24px;
+}
+
+.axb35-power-osd {
+    border-radius: 20px;
+    min-width: 300px;
+    margin-bottom: 32px;
+    padding: 14px;
+    spacing: 8px;
+}
+
+.axb35-power-osd-header {
+    padding: 0 4px;
+    spacing: 10px;
+}
+
+.axb35-power-osd-header .axb35-power-muted {
+    font-feature-settings: "tnum";
+}
+
+.axb35-power-osd-label {
+    /* 11px at the default 11pt Shell font size. */
+    font-size: 0.75em;
+    font-weight: bold;
+    letter-spacing: 0.06em;
+    padding: 4px 8px 0;
+}
+
+.axb35-power-osd-mode {
+    border-radius: 999px;
+    padding: 7px 12px;
+    spacing: 12px;
+}
+
+.axb35-power-osd-mode .axb35-power-mode-icon {
+    icon-size: 16px;
+}
+
+.axb35-power-osd-mode.axb35-power-mode-active {
+    background-color: -st-accent-color;
+    color: -st-accent-fg-color;
+}
+
+.axb35-power-osd .axb35-power-hint {
+    padding: 0 8px;
+    spacing: 7px;
+}
+
+.axb35-power-osd .axb35-power-hint .axb35-power-muted,
+.axb35-power-osd-mode .axb35-power-mode-subtitle {
+    /* 11.5px at the default 11pt Shell font size. */
+    font-size: 0.784em;
 }

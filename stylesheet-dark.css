@@ -2,10 +2,24 @@
 
 @import url("stylesheet.css");
 
-.axb35-power-muted {
+.axb35-power-muted,
+.axb35-power-hint-icon,
+.axb35-power-osd-label {
     color: rgba(255, 255, 255, 0.6);
 }
 
-.axb35-power-high-contrast .axb35-power-muted {
+.axb35-power-high-contrast .axb35-power-muted,
+.axb35-power-high-contrast .axb35-power-hint-icon {
     color: #ffffff;
+}
+
+/* GNOME 51's .osd-window uses this surface in both schemes. */
+.axb35-power-osd {
+    color: #ffffff;
+    background-color: #2e2e33;
+    border: 1px solid rgba(255, 255, 255, 0.02);
+}
+
+.axb35-power-osd-mode.axb35-power-mode-active .axb35-power-muted {
+    color: st-transparentize(-st-accent-fg-color, 0.15);
 }

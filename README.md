@@ -57,14 +57,19 @@ AXB35 Power uses stock GNOME styling. Andromeda can style it through the followi
 | Menu box | `axb35-power-menu` |
 | Header and icon | `axb35-power-header`, `axb35-power-header-icon` |
 | Large reading | `axb35-power-reading`, `axb35-power-reading-number`, `axb35-power-reading-unit`, `axb35-power-limit` |
-| Graph and caption | `axb35-power-graph`, `axb35-power-graph-caption` |
+| Graph box, drawing area and caption | `axb35-power-graph-box`, `axb35-power-graph`, `axb35-power-graph-caption` |
 | Mode rows | `axb35-power-mode`, `axb35-power-mode-active` |
 | Mode row contents | `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` |
-| Menu hint, sensors and status | `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` |
+| Hint row and icon | `axb35-power-hint`, `axb35-power-hint-icon` |
+| Menu sensors and status | `axb35-power-sensors`, `axb35-power-status` |
+| Power Mode settings item and chevron | `axb35-power-settings`, `axb35-power-settings-chevron` |
 | Power Mode details | `axb35-power-qs-subtitle`, `axb35-power-qs-hint` |
+| Front-button OSD container, card, header, group label and mode rows | `axb35-power-osd-container`, `axb35-power-osd`, `axb35-power-osd-header`, `axb35-power-osd-label`, `axb35-power-osd-mode` |
 | Secondary labels | `axb35-power-muted` |
 
-Set `color` on `.axb35-power-graph` for the line and translucent fill. Set `-axb35-limit-color` for the dashed limit line. It defaults to the graph's foreground at half opacity.
+Set `color` on `.axb35-power-graph` for the line and translucent fill. Set `-axb35-limit-color` for the dashed limit line and the faint midline. The limit line defaults to the surrounding foreground at half opacity. The midline uses a quarter of the limit line's opacity.
+
+The OSD shares the header icon, hint and mode row contents classes with the menu. Its selected row also gets `axb35-power-mode-active`.
 
 ## License and credit
 
