@@ -1,0 +1,237 @@
+# AXB35 Power: spec
+
+A public GNOME Shell 51 extension for mini PCs built on the Sixunited AXB35-02 board (GMKtec EVO-X2,
+Bosgame M5, FEVM FA-EX9, Peladn YO1, NIMO AI MiniPC, Corsair AI Workstation 300). It shows the APU's live
+wattage in the top bar, switches the EC power budget (Quiet / Balanced / Performance) from its menu and
+from GNOME's Power Mode, and follows the P-MODE button on the front of the PC.
+
+- uuid `axb35-power@kentallenduke.github.io`, name "AXB35 Power", gettext domain = uuid,
+  settings schema `org.gnome.shell.extensions.axb35-power`, shell-version `["51"]`,
+  session-modes default (`user` only, so it is disabled on the lock screen and nothing polls there).
+- License GPL-2.0-or-later (`LICENSE` is the GPL-2 text; SPDX header in every source file).
+- **Original code.** Laurent Payot's `axb35-pmode@laurentpayot.github.io` (in
+  `~/.local/share/gnome-shell/extensions/`) may be read for reference, but no code is copied from it.
+  Everything is written against the driver below.
+- Mockups: `docs/mockups.html` (published: https://claude.ai/artifact/AYXSTCd7m9294aUdE5mHX1). Chosen:
+  T1, M1, Q1 + Q2, E1, E2, E3, P1. Icons are GNOME's own (see Icons).
+
+## The driver (cmetz/ec-su_axb35-linux, `src/ec_su_axb35.c`)
+- `/sys/class/ec_su_axb35/apu/power_mode`: reads `quiet`, `balanced` or `performance` (EC register 0x31 =
+  2/0/1). Any other register value makes the read fail with EINVAL. A write accepts exactly those three
+  words (`sysfs_streq`, so a trailing newline is fine) and returns EINVAL for anything else. Mode 0644
+  root: the user can't write it without the udev rule (see Write access). `ec_write` errors are not
+  reported back. The driver never calls `sysfs_notify`, so the mode has to be polled.
+- `/sys/class/ec_su_axb35/fan{1,2,3}/rpm` (read only), `/sys/class/ec_su_axb35/temp1/temp` (°C, read only).
+  Fan mode/level/curve files exist but are out of scope.
+- The `apu` device is created with `device_create()` and `power_mode` is added after it with
+  `device_create_file()`, so the udev `add` event can arrive before the file exists.
+- Upstream: https://github.com/cmetz/ec-su_axb35-linux (the menu links here when the driver is missing).
+
+## Wattage
+The amdgpu hwmon (`/sys/class/hwmon/hwmon*/name` == `amdgpu`; the index changes between boots, so
+look it up asynchronously at enable): `power1_average`, else `power1_input`, in microwatts → whole
+watts. This is APU package power (CPU + GPU), not wall power. Say "APU" in the UI. The wattage works
+without the EC driver.
+
+## Settings (schema keys)
+| key | type | default | meaning |
+|---|---|---|---|
+| `show-indicator` | b | true | top bar icon shown |
+| `show-power` | b | true | wattage shown next to the top bar icon |
+| `link-power-mode` | b | true | Power Mode and the EC budget move together |
+| `button-osd` | b | true | OSD when the front P-MODE button changes the mode |
+| `quiet-watts` / `balanced-watts` / `performance-watts` | i (10..250) | 55 / 85 / 120 | the label for each position (the EC stores a position, not watts) |
+
+## Modes and icons
+| EC mode | menu name | Power Mode profile | icon (Adwaita, system theme) |
+|---|---|---|---|
+| quiet | Quiet | power-saver | `power-profile-power-saver-symbolic` (eco leaf) |
+| balanced | Balanced | balanced | `power-profile-balanced-symbolic` (balancing scale) |
+| performance | Performance | performance | `power-profile-performance-symbolic` (speedometer) |
+
+Unknown or missing mode: `dialog-question-symbolic`. Load icons by name (St.Icon `icon_name`); ship none.
+
+## T1: top bar indicator
+`PanelMenu.Button` added with `Main.panel.addToStatusArea(uuid, button, 0, 'right')`. Shown only while
+`show-indicator` is on (destroyed or hidden when off: no polling for it then). Content left to right:
+a wattage `St.Label` ("13 W", hidden when `show-power` is off or no hwmon was found), then the mode icon
+(`style_class: 'system-status-icon'`). The wattage keeps a constant width from 1 to 999 W: pad the number
+to three digits with U+2007 FIGURE SPACE and use `font-feature-settings: "tnum"` in CSS. Accessible name
+"APU power, Balanced, 13 watts".
+
+**Stock Power Mode icon:** GNOME shows its own profile icon in the top bar whenever the profile isn't
+Balanced, which would put two identical leaves side by side. While our indicator is shown and
+`link-power-mode` is on, hide the stock one (`Main.panel.statusArea.quickSettings._powerProfiles._indicator`,
+bound to the toggle's `checked`) **only if Andromeda is not active**
+(`Main.extensionManager.lookup('andromeda@kent')?.state` is active; re-check on the manager's
+`extension-state-changed`). With Andromeda active, Andromeda hides it (its spec 97). Never fight a
+binding in a loop: hide with a guarded `notify::visible` handler that only sets `visible = false` when it
+is true, and restore the binding's value on disable.
+
+## M1: the menu
+Opening the menu shows, top to bottom:
+1. Header row: a chip icon (`application-x-firmware-symbolic` or similar stock icon), "APU power", and
+   a muted subtitle "Package draw".
+2. Big reading: "13" (large) + "W", and at the right "limit / 120 W" (the current mode's watts setting).
+3. Graph: the last 2 minutes (60 samples, 2 s apart), drawn in an `St.DrawingArea` with Cairo: an area
+   fill and a 2 px line in the accent color, a dashed horizontal line at the current limit (the y scale
+   is 0 → limit, clamped at the top if the draw goes over), and a caption row "2 min ago · peak N W · now".
+   The buffer is kept only while wattage polling runs. When the menu opens with fewer samples, draw what
+   there is, right-aligned. Colors come from the area's theme node: `color` for the line and fill,
+   `-axb35-limit-color` (`lookup_color`, fallback: foreground at 50%) for the dashed line. Repaint on new
+   samples only while the menu is open.
+4. Three mode rows: icon, name + small subtitle (Quiet "Fans stay low", Balanced "Everyday use",
+   Performance "Games, local AI, builds"), and the watts at the end. The active row is marked (stock:
+   `PopupMenu.Ornament.CHECK`). Activating a row sets the mode (see Linking and Write access).
+5. A hint row (not reactive): "The P-MODE button on the front changes this too."
+6. Separator, then "APU 58 °C · fans 2,331 rpm" (the EC temperature and the fastest fan; hidden if the
+   driver is missing). Read these only while the menu is open, at each 2 s wattage tick.
+7. "Power Mode settings": opens Quick Settings on the Power Mode details page when the Power Mode toggle
+   exists (`Main.panel.statusArea.quickSettings.menu.open()` then open that toggle's menu); hidden otherwise.
+
+E3 (driver missing): mode rows insensitive at 38% opacity, a status block "Power limit unavailable" with
+"The ec_su_axb35 driver isn't loaded." or, when `/lib/modules/<release>/modules.dep` has no
+`ec_su_axb35.ko*` line, "The ec_su_axb35 driver isn't installed for kernel <release>." (read once on the
+transition into the missing state, asynchronously), and a "Driver instructions" item that opens the
+upstream URL. The big reading and graph keep working. If the EC answers with a read error that isn't
+"not found", show "The embedded controller didn't answer." instead.
+
+## Q1 + Q2: GNOME's Power Mode
+Only when the Power Mode toggle exists (`quickSettings._powerProfiles._powerProfilesToggle`, which may
+appear after enable: retry the lookup every 500 ms, up to 10 s) and the EC driver is present.
+- Q1, tile subtitle: "Balanced · 85 W" (the stock profile name + " · " + that mode's watts setting). The
+  watts belong to the **EC mode**, not the profile; when unlinked, show the profile name alone (stock).
+- Q2, the details menu: under each profile item's name, a small subtitle "Up to 120 W, fans louder" /
+  "Up to 85 W" / "Up to 55 W, quietest" (linked only). Then a non-reactive hint item "Follows the P-MODE
+  button on the front of the PC." above the stock separator.
+- Patch by shadowing the instance methods `_sync` and `_syncProfiles` (call the original, then decorate).
+  On disable, `delete` the instance properties and call the original `_syncProfiles()` and `_sync()` so the
+  stock items are rebuilt clean. Every override checks that the feature is still enabled and otherwise
+  behaves exactly like the original.
+- Item subtitles: wrap the stock `item.label` and a new subtitle label in a vertical `St.BoxLayout`
+  (`orientation: Clutter.Orientation.VERTICAL`, never `vertical`). The rebuild on disable throws these
+  items away, so no reparenting back is needed.
+
+## Linking (`link-power-mode`)
+Its own `org.freedesktop.UPower.PowerProfiles` proxy on the system bus (asynchronous construction;
+works with power-profiles-daemon and tuned-ppd; absent means no linking and no Q1/Q2).
+- Profile → EC: on `ActiveProfile` change, map it (power-saver→quiet, balanced→balanced,
+  performance→performance; any other profile: do nothing) and write the EC if it differs from the last
+  read value.
+- EC → profile: when a poll reads a mode that differs from the last read and wasn't our own pending write
+  (the front button), set `ActiveProfile` to the mapped profile if it differs.
+- At enable (first successful read), the EC wins: set the profile to match it.
+- Holds (`ActiveProfileHolds`, e.g. a game holding performance) change `ActiveProfile` and are followed
+  like any other change.
+- No loops: write only when the target differs from the last known value; remember a pending write
+  (value + time) for one poll so it isn't taken as a button press.
+- With `link-power-mode` off, the two are independent (the Q3 mockup is not built; the switch lives in
+  preferences).
+
+## Polling
+- EC mode: every 3 s while the indicator is shown **or** linking is active (no other consumer otherwise).
+  Each read is an ACPI EC transaction, so no faster. One read in flight at a time.
+- Wattage: every 2 s while the wattage is shown in the top bar **or** the menu is open. Nothing else.
+- All reads asynchronous (`Gio.File.load_contents_async` with a `Gio.Cancellable` cancelled in disable).
+  Timers with `GLib.timeout_add_seconds`, removed in disable.
+
+## E1: front-button OSD (`button-osd`)
+When a poll finds a change that wasn't ours: `Main.osdWindowManager.showAll(gicon, label, level, maxLevel)`
+(check the GNOME 51 signature) with the mode's icon, "Quiet · up to 55 W" and level 0/1/2 of 2 (so the
+bar shows the position), on every monitor. Not on the first read after enable, and not for changes made
+from a menu. Andromeda restyles the stock OSD itself, so nothing else is needed.
+
+## E2 + Write access: the one-time udev rule
+- A write that fails with permission denied (or a known missing rule: `power_mode` not writable by us,
+  checked with `Gio.FileInfo` `access::can-write`) opens a `ModalDialog` (stock `ModalDialog` +
+  `MessageDialogContent`): title "Let your account change the power limit?", body "The limit lives in the
+  PC's embedded controller, and only an administrator can change it. Allow this once, and Quiet, Balanced
+  and Performance switch without a password from then on.", buttons "Not now" / "Allow…". At most once
+  per session from the menu or the tile; preferences can always start it.
+- "Allow…" runs `pkexec <extension dir>/helper/axb35-power-permission install <group>`
+  (`Gio.Subprocess`, asynchronous). `<group>` is the first of `wheel`, `sudo`, `admin` that the user is in
+  (`GLib.get_user_name()` + parse `/etc/group` asynchronously, or `id -Gn`); none → explain in the dialog
+  that the rule can't be set up automatically and show the manual command from the README.
+- `helper/axb35-power-permission` (POSIX sh, `set -eu`, run as root by pkexec): `install <group>` checks the
+  group against that allow-list (refuses anything else), writes `/etc/udev/rules.d/70-axb35-power.rules`,
+  and applies the permissions to the current file at once (`chgrp <group>` + `chmod 0664`) so no reboot or
+  module reload is needed. `remove` deletes the rule and restores `root:root 0644`. Exit codes tell
+  "done", "bad argument" and "driver not present (rule still installed)" apart.
+- The rule (escape for udev; no `$` in RUN):
+  `ACTION=="add", SUBSYSTEM=="ec_su_axb35", KERNEL=="apu", RUN+="/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e /sys%p/power_mode ] && break; sleep 0.05; done; chgrp <group> /sys%p/power_mode && chmod 0664 /sys%p/power_mode'"`
+  The loop covers the window in which `power_mode` doesn't exist yet (see The driver).
+- pkexec cancelled or failed: no change, a short notification is not needed; the row stays as it was.
+- README documents the same rule for people who prefer to install it by hand.
+
+## P1: preferences (GTK4 + Adwaita, `prefs.js`)
+One `Adw.PreferencesPage`:
+- **Top bar**: "Show in the top bar" (`show-indicator`, subtitle "Off: change modes from Power Mode in
+  Quick Settings"), "Show wattage" (`show-power`, subtitle "Reads the APU every 2 s while shown";
+  insensitive while the indicator is off).
+- **Power Mode**: "Change with Power Mode" (`link-power-mode`, subtitle "Power Saver, Balanced and
+  Performance also set Quiet, Balanced and Performance. The front button changes Power Mode."), "Show a
+  message for the front button" (`button-osd`).
+- **Limits** (description "What each position means on your board. These are the GMKtec EVO-X2 values;
+  other AXB35-02 boards can differ."): three `Adw.SpinRow`s, 10–250 W, step 5.
+- **Status**: "Driver" (loaded / not loaded, from the sysfs node), "Change without a password" (Allowed /
+  a suffix "Allow…" button that runs the same pkexec helper; when allowed, a "Remove" button runs
+  `remove`), and "Andromeda" ("Uses Andromeda's top bar and menu style") shown only when `andromeda@kent`
+  is in `org.gnome.shell` `enabled-extensions`.
+- If `show-indicator` is off and no Power Mode service exists, show a warning row: "Without the top bar
+  icon or Power Mode, there's no way to change the mode."
+- `prefs.js` never imports St, Clutter or Shell modules. Use `close-request`, not `destroy`, for cleanup.
+
+## Styling: stock GNOME by default, Andromeda when it's there
+The extension looks like stock GNOME 51 on its own: its `stylesheet.css` only sizes things (big number,
+graph height, subtitle size, padding) and takes colors from the stock theme (`-st-accent-color`,
+`-st-accent-fg-color`, the foreground color, and alpha of it). It never references Andromeda and never
+checks for it in CSS.
+
+Andromeda styles the extension from Andromeda's own stylesheet and dynamic colors, through **stable class
+names** this extension promises to keep (README "Theming hooks"). Andromeda's rules are scoped under its
+own classes (`.andromeda-unified-menu …`, `.andromeda-menus-light …`), so they win by specificity regardless
+of stylesheet load order, and they don't exist when Andromeda isn't installed. Class names:
+
+| class | on |
+|---|---|
+| `axb35-power-indicator` | the PanelMenu.Button |
+| `axb35-power-watts` | top bar wattage label |
+| `axb35-power-menu` | added to the menu's `box` |
+| `axb35-power-header`, `axb35-power-header-icon` | M1 header row and its icon |
+| `axb35-power-reading`, `axb35-power-reading-number`, `axb35-power-reading-unit`, `axb35-power-limit` | M1 big reading |
+| `axb35-power-graph`, `axb35-power-graph-caption` | the DrawingArea (its `color` and `-axb35-limit-color` drive the drawing) and caption |
+| `axb35-power-mode`, plus `axb35-power-mode-active` on the active one | the three mode rows |
+| `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` | parts of a mode row |
+| `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` | hint row, temperature/fan row, E3 status block |
+| `axb35-power-qs-subtitle`, `axb35-power-qs-hint` | Q2 subtitles and hint |
+
+Toggle `axb35-power-mode-active` by add/remove of the class (no per-frame inline styles). Andromeda's
+side (spec 97 in the Andromeda repo, done after this extension exists): CSS + dynamic-color rules for these
+classes (M1 pill rows, accent-filled active row, card colors), an order slot for the indicator in its status
+icon layout with the spec 96 gaps, and hiding the stock Power Mode top bar icon while this indicator is shown.
+
+## Rules (from Andromeda's AGENTS.md; the full list is there)
+- ES modules only (`gi://`, `resource:///org/gnome/shell/...`); GObject classes via
+  `GObject.registerClass`; no `setTimeout`/`fetch`.
+- Everything created in `enable()` is destroyed in `disable()`: signals (`connectObject`/
+  `disconnectObject`), sources, proxies, cancellables, patched methods restored.
+- Never name a child actor field like a GObject property (`this.name`, `this.label` on an actor…).
+- `St.BoxLayout`: no `vertical`, no `spacing` property (use `orientation` and CSS).
+- CSS `font-family`: one unquoted family or none. No negative margins. No blurred box-shadow.
+- Sizes from JS are multiplied by `St.ThemeContext.get_for_stage(global.stage).scale_factor`; the graph's
+  Cairo drawing uses the area's allocated size. Text sizes come from labels, so Large Text grows rows.
+- No relayout from `notify::width`/allocation handlers.
+- Holds at scale 1, 1.667 and 2 and with Large Text.
+
+## Repo layout and checks
+`metadata.json`, `extension.js` (lifecycle only), `lib/` (`driver.js` sysfs + hwmon reads,
+`modes.js` mapping/labels/padding as pure functions, `link.js` the linking state machine as a pure class fed
+events, `indicator.js`, `menu.js`, `powerMode.js` Q1/Q2 patch, `permission.js` dialog + pkexec), `prefs.js`,
+`stylesheet.css`, `schemas/`, `helper/axb35-power-permission`, `README.md` (what it does, the driver link,
+install, the manual udev rule, theming hooks, credit line "Inspired by Laurent Payot's AXB35 P-MODE
+Indicator"), `tools/lint.sh` (ESLint 9 via `npx -y eslint@9.17.0 -c tools/eslint.config.mjs
+--no-config-lookup`), `tools/test.sh` (plain `gjs -m` unit tests in `tests/` for `modes.js` and `link.js`:
+mapping, figure-space padding, loop-free linking, button detection vs own writes, EC-wins at start),
+`Makefile` with `zip` (`gnome-extensions pack` incl. `helper/` and `lib/`) and `install`.
+Checks: `tools/test.sh && tools/lint.sh && glib-compile-schemas --strict --dry-run schemas/ &&
+sh -n helper/axb35-power-permission`.
