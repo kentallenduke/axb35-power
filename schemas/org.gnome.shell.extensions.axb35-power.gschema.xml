@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<schemalist gettext-domain="axb35-power@kentallenduke.github.io">
+  <schema id="org.gnome.shell.extensions.axb35-power" path="/org/gnome/shell/extensions/axb35-power/">
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show in the top bar</summary>
+    </key>
+    <key name="show-power" type="b">
+      <default>true</default>
+      <summary>Show wattage in the top bar</summary>
+    </key>
+    <key name="link-power-mode" type="b">
+      <default>true</default>
+      <summary>Link GNOME Power Mode and the EC power limit</summary>
+    </key>
+    <key name="button-osd" type="b">
+      <default>true</default>
+      <summary>Show a message for the front button</summary>
+    </key>
+    <key name="quiet-watts" type="i">
+      <range min="10" max="250"/>
+      <default>55</default>
+      <summary>Quiet power limit label in watts</summary>
+    </key>
+    <key name="balanced-watts" type="i">
+      <range min="10" max="250"/>
+      <default>85</default>
+      <summary>Balanced power limit label in watts</summary>
+    </key>
+    <key name="performance-watts" type="i">
+      <range min="10" max="250"/>
+      <default>120</default>
+      <summary>Performance power limit label in watts</summary>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,8 @@
+{
+    "uuid": "axb35-power@kentallenduke.github.io",
+    "name": "AXB35 Power",
+    "description": "Show APU package power and switch the embedded controller's power limit on Sixunited AXB35-02 mini PCs.",
+    "gettext-domain": "axb35-power@kentallenduke.github.io",
+    "settings-schema": "org.gnome.shell.extensions.axb35-power",
+    "shell-version": ["51"]
+}

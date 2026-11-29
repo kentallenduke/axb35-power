@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
+.axb35-power-indicator-content {
+    spacing: 4px;
+}
+
+.axb35-power-watts,
+.axb35-power-reading-number,
+.axb35-power-mode-watts,
+.axb35-power-graph-caption,
+.axb35-power-sensors {
+    font-feature-settings: "tnum";
+}
+
+.axb35-power-menu {
+    min-width: 18em;
+}
+
+.axb35-power-header,
+.axb35-power-reading,
+.axb35-power-graph-row,
+.axb35-power-status {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+.axb35-power-header-icon {
+    icon-size: 20px;
+}
+
+.axb35-power-reading {
+    spacing: 8px;
+}
+
+.axb35-power-reading-number {
+    font-size: 2.6em;
+    font-weight: bold;
+}
+
+.axb35-power-reading-unit {
+    font-size: 1.15em;
+    padding-bottom: 0.45em;
+}
+
+.axb35-power-limit {
+    padding-bottom: 0.55em;
+}
+
+.axb35-power-graph {
+    height: 64px;
+    color: -st-accent-color;
+}
+
+.axb35-power-graph-caption {
+    padding-top: 4px;
+    spacing: 8px;
+}
+
+.axb35-power-mode-title,
+.axb35-power-mode-watts {
+    font-weight: bold;
+}
+
+.axb35-power-mode-icon {
+    icon-size: 18px;
+}
+
+.axb35-power-muted,
+.axb35-power-mode-subtitle,
+.axb35-power-graph-caption,
+.axb35-power-hint,
+.axb35-power-sensors,
+.axb35-power-qs-subtitle,
+.axb35-power-qs-hint {
+    font-size: 0.9em;
+    opacity: 0.8;
+}
+
+.axb35-power-permission-icon {
+    icon-size: 24px;
+}
