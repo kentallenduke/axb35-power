@@ -5,6 +5,7 @@ import {ModeLink} from '../lib/link.js';
 const button = mode => ({type: 'button', mode});
 const profile = value => ({type: 'profile', profile: value});
 const write = (mode, source = 'profile') => ({type: 'mode', mode, source});
+const retry = (mode, source = 'profile') => ({...write(mode, source), retry: true});
 
 function equal(actual, expected) {
     if (JSON.stringify(actual) !== JSON.stringify(expected))
@@ -41,26 +42,54 @@ equal(link.observeMode('quiet', 15), []);
 equal(link.observeProfile('power-saver'), [write('quiet')]);
 equal(link.canWriteMode('quiet'), false);
 
-// The driver may acknowledge a write but leave the EC unchanged.
+// An acknowledged menu write that doesn't stick is retried once.
 link.modeWritten('performance', 'menu', 16);
-equal(link.observeMode('quiet', 18), []);
+equal(link.observeMode('quiet', 18), [retry('performance', 'menu')]);
 equal(link.canWriteMode('performance'), true);
-equal(link.observeMode('performance', 21), [button('performance'), profile('performance')]);
+link.modeWritten('performance', 'menu', 19, true);
+equal(link.observeMode('performance', 21), [profile('performance')]);
 equal(link.observeProfile('performance'), []);
 
-// A different mode at the next poll is a button press, even with a pending write.
-link.modeWritten('balanced', 'menu', 22);
-equal(link.observeMode('quiet', 24), [button('quiet'), profile('power-saver')]);
+// A failed read leaves a pending write in place and preserves front-button
+// detection. After a second mismatch, the EC wins with no profile echo.
+equal(link.observeProfile('balanced'), [write('balanced')]);
+link.modeWritten('balanced', 'profile', 22);
+equal(link.observeMode(null, 24), []);
+equal(link.observeMode('quiet', 27), [retry('balanced'), button('quiet')]);
+link.modeWritten('balanced', 'profile', 28, true);
+equal(link.observeMode('quiet', 30), [profile('power-saver')]);
 equal(link.observeProfile('power-saver'), []);
+equal(link.observeMode('quiet', 33), []);
 
 // Unlinked changes remain independent, and Q1 can join after the first EC read.
 equal(link.setLinked(false), []);
 equal(link.observeProfile('balanced'), []);
-equal(link.observeMode('performance', 27), [button('performance')]);
+link.modeWritten('balanced', 'menu', 34);
+equal(link.observeMode('quiet', 36), [retry('balanced', 'menu')]);
+link.modeWritten('balanced', 'menu', 37, true);
+equal(link.observeMode('quiet', 39), []);
+equal(link.observeMode('performance', 42), [button('performance')]);
 equal(link.setLinked(true), [profile('performance')]);
 equal(link.observeProfile('performance'), []);
-equal(link.observeMode(null, 30), []);
-equal(link.observeMode('balanced', 33), [profile('balanced')]);
+
+// Only the first valid read skips the OSD. Recovery compares against the
+// last valid mode, including after multiple read failures.
+const recovery = new ModeLink();
+recovery.observeProfile('balanced');
+recovery.setLinked(true);
+equal(recovery.observeMode(null, 1), []);
+equal(recovery.observeMode('quiet', 3), [profile('power-saver')]);
+equal(recovery.observeProfile('power-saver'), []);
+equal(recovery.observeMode(null, 6), []);
+equal(recovery.mode, null);
+equal(recovery.observeProfile('performance'), []);
+equal(recovery.observeMode('quiet', 9), [profile('power-saver')]);
+equal(recovery.observeProfile('power-saver'), []);
+equal(recovery.observeMode(null, 12), []);
+equal(recovery.observeMode(null, 15), []);
+equal(recovery.observeMode('balanced', 18), [button('balanced'), profile('balanced')]);
+equal(recovery.observeProfile('balanced'), []);
+equal(recovery.observeMode('balanced', 21), []);
 
 // A profile write can finish while a newer profile choice is still queued.
 const overlap = new ModeLink();

@@ -62,11 +62,11 @@ to three digits with U+2007 FIGURE SPACE and use `font-feature-settings: "tnum"`
 **Stock Power Mode icon:** GNOME shows its own profile icon in the top bar whenever the profile isn't
 Balanced, which would put two identical leaves side by side. While our indicator is shown and
 `link-power-mode` is on, hide the stock one (`Main.panel.statusArea.quickSettings._powerProfiles._indicator`,
-bound to the toggle's `checked`) **only if Andromeda is not active**
-(`Main.extensionManager.lookup('andromeda@kent')?.state` is active; re-check on the manager's
-`extension-state-changed`). With Andromeda active, Andromeda hides it (its spec 97). Never fight a
-binding in a loop: hide with a guarded `notify::visible` handler that only sets `visible = false` when it
-is true, and restore the binding's value on disable.
+bound to the toggle's `checked`) while `Main.extensionManager.lookup('andromeda@kent')?.state` is outside
+`ACTIVATING`, `ACTIVE` and `DEACTIVATING`. Re-check on `extension-state-changed` and wait until the next
+idle to reacquire after Andromeda leaves those states. The `notify::visible` handler hides the icon only
+when it is visible. If a sixth re-hide is needed within one second, release ownership for the session and
+log once. Restore the binding's value when giving up an owned icon on disable.
 
 ## M1: the menu
 Opening the menu shows, top to bottom:
@@ -123,8 +123,9 @@ works with power-profiles-daemon and tuned-ppd; absent means no linking and no Q
 - At enable (first successful read), the EC wins: set the profile to match it.
 - Holds (`ActiveProfileHolds`, e.g. a game holding performance) change `ActiveProfile` and are followed
   like any other change.
-- No loops: write only when the target differs from the last known value; remember a pending write
-  (value + time) for one poll so it isn't taken as a button press.
+- Remember a pending write until the next successful read. On a mismatch, retry it once if the selection
+  still applies. If the retry also fails to stick, drop the pending write and sync the linked profile to
+  the EC's confirmed mode. Failed reads preserve the last valid mode for front-button detection.
 - With `link-power-mode` off, the two are independent (the Q3 mockup is not built; the switch lives in
   preferences).
 
@@ -148,19 +149,19 @@ from a menu. Andromeda restyles the stock OSD itself, so nothing else is needed.
   PC's embedded controller, and only an administrator can change it. Allow this once, and Quiet, Balanced
   and Performance switch without a password from then on.", buttons "Not now" / "Allow…". At most once
   per session from the menu or the tile; preferences can always start it.
-- "Allow…" runs `pkexec <extension dir>/helper/axb35-power-permission install <group>`
+- "Allow…" runs `pkexec /bin/sh -c <embedded script> axb35-power-permission install <group>`
   (`Gio.Subprocess`, asynchronous). `<group>` is the first of `wheel`, `sudo`, `admin` that the user is in
-  (`GLib.get_user_name()` + parse `/etc/group` asynchronously, or `id -Gn`); none → explain in the dialog
-  that the rule can't be set up automatically and show the manual command from the README.
-- `helper/axb35-power-permission` (POSIX sh, `set -eu`, run as root by pkexec): `install <group>` checks the
+  (`id -Gn`). If no group matches, explain in the dialog and show the selectable manual rule and README reference.
+- `helper/axb35-power-permission` is the readable source of the embedded POSIX sh script. `install <group>` checks the
   group against that allow-list (refuses anything else), writes `/etc/udev/rules.d/70-axb35-power.rules`,
   and applies the permissions to the current file at once (`chgrp <group>` + `chmod 0664`) so no reboot or
   module reload is needed. `remove` deletes the rule and restores `root:root 0644`. Exit codes tell
-  "done", "bad argument" and "driver not present (rule still installed)" apart.
+  "done", "bad argument" and "driver not present (rule still installed)" apart. Continue applying live
+  permissions if the udev rule reload fails.
 - The rule (escape for udev; no `$` in RUN):
   `ACTION=="add", SUBSYSTEM=="ec_su_axb35", KERNEL=="apu", RUN+="/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e /sys%p/power_mode ] && break; sleep 0.05; done; chgrp <group> /sys%p/power_mode && chmod 0664 /sys%p/power_mode'"`
   The loop covers the window in which `power_mode` doesn't exist yet (see The driver).
-- pkexec cancelled or failed: no change, a short notification is not needed; the row stays as it was.
+- Closing preferences or disabling the extension cancels the UI's wait. The subprocess can finish after teardown.
 - README documents the same rule for people who prefer to install it by hand.
 
 ## P1: preferences (GTK4 + Adwaita, `prefs.js`)
@@ -177,14 +178,15 @@ One `Adw.PreferencesPage`:
   a suffix "Allow…" button that runs the same pkexec helper; when allowed, a "Remove" button runs
   `remove`), and "Andromeda" ("Uses Andromeda's top bar and menu style") shown only when `andromeda@kent`
   is in `org.gnome.shell` `enabled-extensions`.
-- If `show-indicator` is off and no Power Mode service exists, show a warning row: "Without the top bar
-  icon or Power Mode, there's no way to change the mode."
+- Once the Power Mode proxy has answered or failed, show a warning row if `show-indicator` is off and
+  either the Power Mode service is unavailable or `link-power-mode` is off. "Without the top bar icon or Power
+  Mode, there's no way to change the mode."
 - `prefs.js` never imports St, Clutter or Shell modules. Use `close-request`, not `destroy`, for cleanup.
 
 ## Styling: stock GNOME by default, Andromeda when it's there
 The extension looks like stock GNOME 51 on its own. St ignores CSS `opacity` on labels, so muted text
-uses `stylesheet-dark.css` (`rgba(255,255,255,0.6)`) and `stylesheet-light.css` (`rgba(0,0,0,0.6)`), which GNOME
-loads per shell color scheme (verify in stock `extensionSystem.js`; the shell is dark by default). Its `stylesheet.css` only sizes things (big number,
+uses `stylesheet-dark.css` (`rgba(255,255,255,0.6)`) and `stylesheet-light.css` (`rgba(0,0,0,0.6)`). GNOME
+loads one of these per shell color scheme, and both import the shared `stylesheet.css`. The shared CSS only sizes things (big number,
 graph height, subtitle size, padding) and takes colors from the stock theme (`-st-accent-color`,
 `-st-accent-fg-color`, the foreground color, and alpha of it). It never references Andromeda and never
 checks for it in CSS.

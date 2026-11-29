@@ -41,7 +41,7 @@ case "$1" in
         ;;
 esac
 
-udevadm control --reload-rules
+udevadm control --reload-rules || true
 [ -e "$node" ] || exit 3
 
 if [ "$1" = install ]; then

@@ -14,11 +14,13 @@ Draw comes from the amdgpu hwmon and is available independently of the [ec_su_ax
 2. From a checkout, run `make install`. You can also use `make zip` to build the ZIP for distribution and install it with `gnome-extensions install axb35-power@kentallenduke.github.io.shell-extension.zip`.
 3. Log out and back in if GNOME has yet to discover the extension. Enable **AXB35 Power** in Extensions or run `gnome-extensions enable axb35-power@kentallenduke.github.io`.
 
-To switch modes without a password, choose **Allow…** when prompted or in the extension's preferences. The helper gives the first of the `wheel`, `sudo` or `admin` groups your account belongs to write access to the EC's `power_mode` attribute. **Remove** in preferences removes the rule and restores the default permissions.
+## Permissions
 
-## Install the udev rule by hand
+Choose **Allow…** when prompted or in preferences to switch modes without a password. The prompt runs `pkexec /bin/sh -c <embedded script> axb35-power-permission install <group>`. The udev rule grants write access only to the EC's `power_mode` attribute, for the first of the `wheel`, `sudo` or `admin` groups your account belongs to. **Remove** in preferences authorizes the same script with the `remove` argument to delete the rule and restore the default permissions.
 
-The rule gives members of the selected group access to change the power limit. Choose an existing group your account belongs to. The commands below use `wheel` as the example. Substitute the same group in both places.
+### Install the udev rule by hand
+
+Choose an existing group your account belongs to. The commands below use `wheel` as the example. Substitute the same group in the rule and the `chgrp` command.
 
 Open the rule in your editor with this command.
 
@@ -49,6 +51,7 @@ AXB35 Power uses stock GNOME styling. Andromeda can style it through the followi
 | Actor | Style classes |
 | --- | --- |
 | Panel button and wattage | `axb35-power-indicator`, `axb35-power-watts` |
+| Panel button with Power Mode linking enabled | `axb35-power-linked` |
 | Menu box | `axb35-power-menu` |
 | Header and icon | `axb35-power-header`, `axb35-power-header-icon` |
 | Large reading | `axb35-power-reading`, `axb35-power-reading-number`, `axb35-power-reading-unit`, `axb35-power-limit` |
@@ -57,6 +60,7 @@ AXB35 Power uses stock GNOME styling. Andromeda can style it through the followi
 | Mode row contents | `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` |
 | Menu hint, sensors and status | `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` |
 | Power Mode details | `axb35-power-qs-subtitle`, `axb35-power-qs-hint` |
+| Secondary labels | `axb35-power-muted` |
 
 Set `color` on `.axb35-power-graph` for the line and translucent fill. Set `-axb35-limit-color` for the dashed limit line. It defaults to the graph's foreground at half opacity.
 

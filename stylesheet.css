@@ -65,15 +65,8 @@
     icon-size: 18px;
 }
 
-.axb35-power-muted,
-.axb35-power-mode-subtitle,
-.axb35-power-graph-caption,
-.axb35-power-hint,
-.axb35-power-sensors,
-.axb35-power-qs-subtitle,
-.axb35-power-qs-hint {
+.axb35-power-muted {
     font-size: 0.9em;
-    opacity: 0.8;
 }
 
 .axb35-power-permission-icon {

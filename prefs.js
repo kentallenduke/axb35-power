@@ -3,12 +3,13 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
+import Pango from 'gi://Pango';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 import {modeAccess} from './lib/driver.js';
 import {MODES, wattsKey} from './lib/modes.js';
-import {adminGroup, changePermission, MANUAL_COMMAND, RULE_PATH} from './lib/permission.js';
+import {adminGroup, changePermission, MANUAL_COMMAND, MANUAL_RULE, RULE_PATH} from './lib/permission.js';
 import {activeProfile, connectProfiles} from './lib/profiles.js';
 
 const ruleFile = Gio.File.new_for_path(RULE_PATH);
@@ -27,6 +28,7 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
         const shellSettings = new Gio.Settings({schema_id: 'org.gnome.shell'});
         const cancellable = new Gio.Cancellable();
         let proxy = null;
+        let profilesReady = false;
         let driverAction = 'install';
 
         const page = new Adw.PreferencesPage();
@@ -77,7 +79,8 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
         window.add(page);
 
         const updateWarning = () => {
-            unavailable.visible = !settings.get_boolean('show-indicator') && !activeProfile(proxy);
+            unavailable.visible = profilesReady && !settings.get_boolean('show-indicator') &&
+                (activeProfile(proxy) === null || !settings.get_boolean('link-power-mode'));
         };
         const updateAndromeda = () => {
             andromeda.visible = shellSettings.get_strv('enabled-extensions').includes('andromeda@kent');
@@ -103,6 +106,8 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
         };
 
         const setPermission = async () => {
+            if (cancellable.is_cancelled())
+                return;
             button.sensitive = false;
             try {
                 const group = driverAction === 'install' ? await adminGroup(cancellable) : null;
@@ -111,23 +116,31 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
                 if (driverAction === 'install' && !group) {
                     const dialog = new Adw.AlertDialog({
                         heading: _('Automatic setup is unavailable'),
-                        body: _("Automatic setup needs a wheel, sudo or admin group membership. Use the manual instructions in the README to set up the rule.") +
+                        body: _('Automatic setup needs a wheel, sudo or admin group membership. See the README for manual setup.') +
                             '\n\n' + MANUAL_COMMAND,
+                        extra_child: new Gtk.Label({
+                            label: MANUAL_RULE,
+                            selectable: true,
+                            wrap: true,
+                            wrap_mode: Pango.WrapMode.WORD_CHAR,
+                            xalign: 0,
+                        }),
                     });
                     dialog.add_response('close', _('Close'));
                     dialog.close_response = 'close';
                     dialog.present(window);
                 } else {
-                    await changePermission(this.path, driverAction, cancellable, group);
+                    await changePermission(driverAction, cancellable, group);
                 }
             } catch {
-                // Cancelling authorization leaves the current permissions in place.
+                // The subprocess can finish after the preferences window closes.
             } finally {
                 await refreshDriver();
             }
         };
 
         const indicatorChanged = settings.connect('changed::show-indicator', updateWarning);
+        const linkChanged = settings.connect('changed::link-power-mode', updateWarning);
         const andromedaChanged = shellSettings.connect('changed::enabled-extensions', updateAndromeda);
         let propertiesChanged = 0;
         let ownerChanged = 0;
@@ -136,6 +149,7 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
                 return false;
             cancellable.cancel();
             settings.disconnect(indicatorChanged);
+            settings.disconnect(linkChanged);
             shellSettings.disconnect(andromedaChanged);
             if (proxy) {
                 proxy.disconnect(propertiesChanged);
@@ -155,10 +169,13 @@ export default class Axb35PowerPreferences extends ExtensionPreferences {
             proxy = connection;
             propertiesChanged = proxy.connect('g-properties-changed', updateWarning);
             ownerChanged = proxy.connect('notify::g-name-owner', updateWarning);
+            profilesReady = true;
             updateWarning();
         }).catch(() => {
-            if (!cancellable.is_cancelled())
+            if (!cancellable.is_cancelled()) {
+                profilesReady = true;
                 updateWarning();
+            }
         });
     }
 }
