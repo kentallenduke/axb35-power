@@ -209,6 +209,9 @@ of stylesheet load order, and they don't exist when Andromeda isn't installed. C
 | `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` | hint row, temperature/fan row, E3 status block |
 | `axb35-power-qs-subtitle`, `axb35-power-qs-hint` | Q2 subtitles and hint |
 | `axb35-power-muted` | every secondary label (header subtitle, "limit" caption, status body, mode subtitles and watts, hint, sensors, graph caption) |
+| `axb35-power-graph-box` | (Rev 2) the box holding the graph and its caption (one tile in Andromeda) |
+| `axb35-power-hint-icon`, `axb35-power-settings`, `axb35-power-settings-chevron` | (Rev 2) the hint's button icon; the "Power Mode settings" item and its trailing chevron |
+| `axb35-power-osd-container`, `axb35-power-osd`, `axb35-power-osd-header`, `axb35-power-osd-label`, `axb35-power-osd-mode` | (Rev 2) the E1 card: per-monitor full-size container, the card, its header row, the group label, each mode row (plus `axb35-power-mode-active` and the M1 part classes inside) |
 | `axb35-power-linked` | on the indicator button while `link-power-mode` is on (Andromeda hides the stock Power Mode icon by it) |
 
 Toggle `axb35-power-mode-active` by add/remove of the class (no per-frame inline styles). Andromeda's
@@ -241,3 +244,72 @@ mapping, figure-space padding, loop-free linking, button detection vs own writes
 `Makefile` with `zip` (`gnome-extensions pack` incl. `helper/` and `lib/`) and `install`.
 Checks: `tools/test.sh && tools/lint.sh && glib-compile-schemas --strict --dry-run schemas/ &&
 sh -n helper/axb35-power-permission`.
+
+## Rev 2 (2026-11-29): M1 exactly as drawn, E1 becomes a card
+
+User, after using it: the menu is close to M1 but not exact, and the front-button OSD lacks the mockup's
+information. The menu must follow M1 "pretty much exactly". The front button now shows a card that is a
+hybrid of Q2 and Q3, always linked (no link switch, one set of choices). User picked the layout
+(mockups E1 Rev 2 and G5 Rev 2 in `docs/mockups.html`, https://claude.ai/artifact/AYXSTCd7m9294aUdE5mHX1).
+The mockup's CSS (`.menu`, `.mh`, `.big`, `.spark`, `.mode`, `.hint`, `.sep`, `.foot`, `.link`, `.osdc`,
+`.glabel`, `.gosdc`) has the exact sizes; Andromeda's side is spec 97 Rev 2.
+
+### M1 content
+1. **Header:** the badge icon is the mockup's chip (`i-chip`), shipped as `icons/axb35-power-chip-symbolic.svg`
+   (16x16, recolored from CSS `color` like any symbolic icon; load it so St recolors it, e.g. add the
+   extension's `icons/` to the icon theme search path or a `Gio.FileIcon`, and check it tints in both
+   schemes). Subtitle: "<CPU> · package draw", e.g. "Ryzen AI Max+ 395 · package draw". The CPU comes from
+   `/proc/cpuinfo` `model name`, read once asynchronously at enable (`Gio.File.load_contents_async`).
+   Clean it in a pure function in `lib/modes.js` (or a new `lib/cpu.js`) with unit tests: drop a leading
+   "AMD "/"Intel(R) "/"(R)"/"(TM)", cut at " w/ ", " with " or " Processor", drop "N-Core", collapse spaces;
+   title-case words that are all capitals and longer than 2 letters while keeping a trailing "+"
+   ("RYZEN" → "Ryzen", "MAX+" → "Max+", "AI" stays, "395" stays). "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S" →
+   "Ryzen AI Max+ 395". Empty, unreadable or longer than 28 characters: subtitle stays "Package draw".
+   Translatable: `_('%s · package draw')`.
+2. **Graph:** graph and caption live in one vertical box `axb35-power-graph-box` (Andromeda gives the box
+   the tile; the graph and caption paint no background of their own). Add a faint horizontal midline at
+   half the plot height (between the dashed limit line and the bottom), 1 device px × scale, in the limit
+   color at a quarter of its alpha. Caption middle: "peak 64 W · dashed line = 120 W"
+   (`_('peak %d W · dashed line = %d W')`), "peak 64 W" when there's no limit.
+3. **Hint:** a 14 px icon before the text, the mockup's `i-btn` glyph shipped as
+   `icons/axb35-power-button-symbolic.svg`, class `axb35-power-hint-icon`, vertically centered.
+4. **Power Mode settings:** class `axb35-power-settings` on the item; its label expands and a trailing
+   `go-next-symbolic` icon (class `axb35-power-settings-chevron`, 14 px in CSS) sits at the right edge.
+5. Stock look keeps the check ornament on the active mode row (G2). Andromeda hides it in its CSS.
+6. Makefile `zip` packs `icons/`.
+
+### E1: the front-button card (replaces `Main.osdWindowManager.showAll`)
+Same trigger as before (a poll finds a change that wasn't ours, `button-osd` on, never the first read, never
+menu changes). A new `lib/osd.js` owns it:
+- **Per monitor** (all monitors, like `showAll`): one `St.Widget` container `axb35-power-osd-container`
+  added to `Main.layoutManager.uiGroup`, constrained to the monitor's **work area**
+  (`Layout.MonitorConstraint({index, work_area: true})`), not reactive, `Clutter.BinLayout` with the card
+  at x CENTER / y END; the card's bottom gap comes from CSS `margin-bottom` (32px stock), so St scales it.
+  Create lazily on the first show; rebuild on `monitors-changed`; destroy all in `disable()`.
+- **Skip a monitor in fullscreen** (`Main.layoutManager.monitors[i].inFullscreen`) when showing.
+- **Card** `axb35-power-osd` (vertical): header row `axb35-power-osd-header` (badge icon = the chip, class
+  `axb35-power-header-icon`; title "Power Mode" `axb35-power-mode-title`; subtitle "APU drawing 11 W now"
+  `axb35-power-muted`, hidden until a reading exists); group label `axb35-power-osd-label`
+  (`_('Power limit · P-MODE')` upper-cased with `toLocaleUpperCase()`, since St has no text-transform);
+  three rows `axb35-power-osd-mode` built from the same part classes as M1 (`axb35-power-mode-icon` in its
+  circle, `axb35-power-mode-title`, `axb35-power-mode-subtitle axb35-power-muted`,
+  `axb35-power-mode-watts axb35-power-muted`), `axb35-power-mode-active` on the current one; then the hint
+  row (`axb35-power-hint` + `axb35-power-hint-icon`, `_('Follows the P-MODE button on the front.')`).
+  Plain St actors, no PopupMenuItems.
+- **Order and names:** Q2's order, Performance, Balanced, then the quiet mode. Linked
+  (`link-power-mode` on): "Power Saver" for quiet; unlinked: "Quiet". Subtitles are M1's ("Games, local AI,
+  builds", "Everyday use", "Fans stay low"); watts are each mode's setting.
+- **Live draw:** while a card shows, the subtitle follows the 2 s wattage tick. If wattage polling isn't
+  running (top bar wattage hidden), take one reading when the card shows and poll at 2 s only while it's
+  visible.
+- **Timing:** show = opacity 0 → 255 over 200 ms (`EASE_OUT_QUAD`, via `actor.ease`, which already honors
+  disabled animations); stay 2000 ms after the **last** press (each press updates the active row and
+  restarts the timer); fade out 200 ms, then hide. One `GLib.timeout_add` id, removed on disable.
+- **Accessibility:** the card's accessible name is the new state ("Power Mode: Power Saver, up to 55 W"),
+  role `Atk.Role.NOTIFICATION`; give hidden containers a persistent accessible state (AGENTS.md).
+- **Stock look (G5 Rev 2):** card = GNOME 51's `.osd-window` colors per scheme (take them from the stock
+  theme; put colors in `stylesheet-dark.css`/`stylesheet-light.css`), radius 20px, padding 14px, spacing
+  8px, min-width 300px; rows radius 999px, padding 7px 12px, transparent; the active row
+  `-st-accent-color` with `-st-accent-fg-color` text (muted parts at 85%); icons 16px, no circles; group
+  label 11px bold muted; hint 11.5px muted. No blurred box-shadow in the companion CSS.
+- **Sizes from text:** card width is `min-width` + content, so Large Text grows it; nothing sized from JS.
