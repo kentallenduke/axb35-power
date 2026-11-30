@@ -8,9 +8,38 @@ The top bar shows live APU package draw and the current Quiet, Balanced or Perfo
 
 Draw comes from the amdgpu hwmon and is available independently of the [ec_su_axb35 driver](https://github.com/cmetz/ec-su_axb35-linux). The driver provides the limit, temperature and fan speed. The reading covers the APU's CPU and GPU. Preferences let you set the wattage labels for your board. The EC stores the active position.
 
+## Requirements
+
+- GNOME Shell 51.
+- A Sixunited AXB35-02 mini PC from the list above.
+- The [ec_su_axb35 kernel driver](https://github.com/cmetz/ec-su_axb35-linux). This extension doesn't include it, so install it first. Without the driver, AXB35 Power can only show the power draw: switching the limit, linking GNOME Power Mode, the front-button message, the APU temperature and the fan speed all need it.
+
+## Screenshots
+
+Shown with stock GNOME Shell 51. The images follow your GitHub light or dark theme.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-dark.png"><img src="docs/screenshots/menu-light.png" width="380" alt="The top bar reading and its menu: live draw, a two-minute graph, the three limits, APU temperature and fan speed"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/power-mode-dark.png"><img src="docs/screenshots/power-mode-light.png" width="360" alt="GNOME Power Mode in Quick Settings with the limit and live draw for each profile"></picture>
+</p>
+
+The top bar menu (left) and GNOME Power Mode with each profile's limit (right).
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/osd-dark.png"><img src="docs/screenshots/osd-light.png" width="420" alt="The message shown when you press the front P-MODE button"></picture>
+</p>
+
+The message shown when you press the front P-MODE button.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/prefs-dark.png"><img src="docs/screenshots/prefs-light.png" width="560" alt="AXB35 Power preferences"></picture>
+</p>
+
+Preferences.
+
 ## Install
 
-1. Install and load the driver using the [upstream instructions](https://github.com/cmetz/ec-su_axb35-linux).
+1. Install and load the ec_su_axb35 driver using the [upstream instructions](https://github.com/cmetz/ec-su_axb35-linux). See [Requirements](#requirements).
 2. From a checkout, run `make install`. You can also use `make zip` to build the ZIP for distribution and install it with `gnome-extensions install axb35-power@kentallenduke.github.io.shell-extension.zip`.
 3. Log out and back in if GNOME has yet to discover the extension. Enable **AXB35 Power** in Extensions or run `gnome-extensions enable axb35-power@kentallenduke.github.io`.
 
@@ -46,34 +75,9 @@ sudo chmod 0664 /sys/class/ec_su_axb35/apu/power_mode
 
 To undo the setup by hand, delete the rule, reload the rules and restore `root:root` ownership and mode `0644` on the attribute if it exists.
 
-## Theming hooks
+## Works with Andromeda
 
-AXB35 Power uses stock GNOME styling. Andromeda can style it through the following stable classes.
-
-| Actor | Style classes |
-| --- | --- |
-| Panel button and wattage | `axb35-power-indicator`, `axb35-power-watts` |
-| Panel mode icon | `axb35-power-indicator-icon` |
-| Panel button with Power Mode linking enabled | `axb35-power-linked` |
-| Menu box | `axb35-power-menu` |
-| Header and icon | `axb35-power-header`, `axb35-power-header-icon` |
-| Large reading | `axb35-power-reading`, `axb35-power-reading-number`, `axb35-power-reading-unit`, `axb35-power-limit` |
-| Graph box, drawing area and caption | `axb35-power-graph-box`, `axb35-power-graph`, `axb35-power-graph-caption` |
-| Mode rows | `axb35-power-mode`, `axb35-power-mode-active` |
-| Mode row contents | `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` |
-| Hint row and icon | `axb35-power-hint`, `axb35-power-hint-icon` |
-| Menu sensors and status | `axb35-power-sensors`, `axb35-power-status` |
-| Power Mode settings item and chevron | `axb35-power-settings`, `axb35-power-settings-chevron` |
-| Power Mode details menu box | `axb35-power-qs-menu` |
-| Power Mode profile subtitle and trailing wattage | `axb35-power-qs-subtitle`, `axb35-power-qs-watts` |
-| Power Mode hint row and icon | `axb35-power-qs-hint`, `axb35-power-qs-hint-icon` |
-| Front-button OSD work-area container and pill | `axb35-power-osd-container`, `axb35-power-osd` |
-| OSD mode icon, title, subtitle and button glyph | `axb35-power-osd-icon`, `axb35-power-osd-title`, `axb35-power-osd-subtitle`, `axb35-power-osd-button` |
-| Secondary labels | `axb35-power-muted` |
-
-Set `color` on `.axb35-power-graph` for the line and translucent fill. Set `-axb35-limit-color` for the dashed limit line and the faint midline. The limit line defaults to the surrounding foreground at half opacity. The midline uses a quarter of the limit line's opacity.
-
-Set `-axb35-osd-x-align` and `-axb35-osd-y-align` on `.axb35-power-osd-container` to position the pill in each monitor's work area. The extension reads the values each time it shows the OSD and rounds them to the nearest of `0` (start), `0.5` (center), and `1` (end). Horizontal start and end follow the text direction. The stock position is bottom center with a 32 px bottom margin on `.axb35-power-osd`.
+AXB35 Power uses stock GNOME styling, as shown in the screenshots. It is compatible with the [Andromeda](https://github.com/kentallenduke/andromeda) GNOME Shell extension, which can theme it to match the rest of the Andromeda desktop.
 
 ## License and credit
 
