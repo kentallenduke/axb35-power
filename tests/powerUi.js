@@ -232,11 +232,13 @@ const buttonIcon = {};
         isOpen: false,
         _header: new Actor({visible: false}),
         _headerSubtitle: headerSubtitle,
-        connectObject(signal, callback) {
-            assert(signal === 'open-state-changed', 'watch the menu open state');
-            this.openChanged = callback;
+        connectObject(destroy, onDestroy, openChanged, onOpenChanged) {
+            assert(destroy === 'destroy' && openChanged === 'open-state-changed',
+                'track menu lifetime and open state');
+            this.onDestroy = onDestroy;
+            this.openChanged = onOpenChanged;
         },
-        disconnectObject() { this.openChanged = null; },
+        disconnectObject() { this.onDestroy = this.openChanged = null; },
         setOpen(open) {
             this.isOpen = open;
             this.openChanged?.(this, open);
@@ -353,8 +355,99 @@ const buttonIcon = {};
     feature.updateWatts(15);
     headerSubtitle.destroy();
     await nextIdle();
+    menu.onDestroy();
+    feature.update('quiet', true, false);
+    assert(!feature.available && !controller._powerTimer && !feature._profileLabels.size,
+        'destroying the stock Power Mode menu releases its actors and polling demand');
     feature.disable();
     controller._syncPowerTimer();
+}
+
+{
+    const disposedUpdates = [];
+    let finishRead;
+    let startedRead = false;
+    let sharedWatts;
+    let button;
+    let showIndicator = true;
+    class Indicator {
+        menu = {isOpen: false, connectObject() {}, disconnectObject() {}};
+
+        connectObject(signal, callback, owner) {
+            assert(signal === 'destroy' && owner === controller, 'track the indicator lifetime');
+            this.onDestroy = callback;
+        }
+
+        disconnectObject() { this.onDestroy = null; }
+        setLinked() {}
+
+        update() {
+            if (this.destroyed)
+                disposedUpdates.push('indicator');
+        }
+
+        destroy() {
+            assert(!this.destroyed, 'destroy the indicator only once');
+            this.destroyed = this.menu.destroyed = true;
+            this.onDestroy?.(this);
+        }
+    }
+    class PowerMenu {
+        constructor(menu) { this.menu = menu; }
+        setCpuName() {}
+        setPowerModeAvailable() {}
+        updateMode() {}
+
+        updatePower() {
+            if (this.menu.destroyed)
+                disposedUpdates.push('menu');
+        }
+    }
+    const Controller = loadFeature('controller.js', 'Controller', {
+        GLib, Indicator, PowerMenu, POWER_SAMPLES: 60,
+        Main: {panel: {addToStatusArea(_uuid, indicator) { button = indicator; }}},
+        Driver: {
+            readMode: async () => ({mode: 'balanced', status: 'ready'}),
+            readWatts: () => {
+                startedRead = true;
+                return new Promise(resolve => { finishRead = resolve; });
+            },
+        },
+    });
+    const controller = new Controller({uuid: 'test'});
+    controller._settings = {
+        get_boolean: key => key === 'show-power' || (key === 'show-indicator' && showIndicator),
+    };
+    controller._cancellable = new Gio.Cancellable();
+    controller._link = new ModeLink();
+    controller._powerInputs = [{}];
+    controller._osd = {setSharedPowerPolling() {}, updateWatts() {}};
+    controller._powerMode = {menuOpen: true, update() {}, updateWatts(watts) { sharedWatts = watts; }};
+    controller._syncIndicator();
+    assert(button && startedRead && controller._modeTimer && controller._powerTimer,
+        'the indicator and its polling are active while the reading is pending');
+    const visit = controller._menuVisit;
+    const powerTimer = controller._powerTimer;
+
+    button.destroy();
+    finishRead(42);
+    await nextIdle();
+
+    assert(!disposedUpdates.length, `updated disposed UI: ${disposedUpdates.join(', ')}`);
+    assert(!controller._indicator && !controller._menu && controller._menuVisit > visit,
+        'external destruction drops the indicator and invalidates pending menu work');
+    assert(!controller._modeTimer && controller._powerTimer === powerTimer && sharedWatts === 42,
+        'Quick Settings keeps receiving samples after the indicator is destroyed');
+    controller._powerMode.menuOpen = false;
+    controller._powerInputs = [];
+    controller._syncPowerTimer();
+
+    controller._syncIndicator();
+    const nextVisit = controller._menuVisit;
+    showIndicator = false;
+    controller._syncIndicator();
+    assert(button.destroyed && !button.onDestroy && controller._menuVisit === nextVisit + 1,
+        'controller removal disconnects the destroy handler before destroying the button');
 }
 
 {
