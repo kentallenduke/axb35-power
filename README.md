@@ -53,6 +53,7 @@ AXB35 Power uses stock GNOME styling. Andromeda can style it through the followi
 | Actor | Style classes |
 | --- | --- |
 | Panel button and wattage | `axb35-power-indicator`, `axb35-power-watts` |
+| Panel mode icon | `axb35-power-indicator-icon` |
 | Panel button with Power Mode linking enabled | `axb35-power-linked` |
 | Menu box | `axb35-power-menu` |
 | Header and icon | `axb35-power-header`, `axb35-power-header-icon` |

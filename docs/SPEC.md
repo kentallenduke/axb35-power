@@ -200,6 +200,7 @@ of stylesheet load order, and they don't exist when Andromeda isn't installed. C
 |---|---|
 | `axb35-power-indicator` | the PanelMenu.Button |
 | `axb35-power-watts` | top bar wattage label |
+| `axb35-power-indicator-icon` | (Rev 3) top bar mode icon |
 | `axb35-power-menu` | added to the menu's `box` |
 | `axb35-power-header`, `axb35-power-header-icon` | M1 header row and its icon |
 | `axb35-power-reading`, `axb35-power-reading-number`, `axb35-power-reading-unit`, `axb35-power-limit` | M1 big reading |
@@ -313,3 +314,15 @@ menu changes). A new `lib/osd.js` owns it:
   `-st-accent-color` with `-st-accent-fg-color` text (muted parts at 85%); icons 16px, no circles; group
   label 11px bold muted; hint 11.5px muted. No blurred box-shadow in the companion CSS.
 - **Sizes from text:** card width is `min-width` + content, so Large Text grows it; nothing sized from JS.
+
+## Rev 3 (2026-11-29): a hook for Andromeda's top-bar icon motion
+Andromeda (its spec 97 Rev 3) animates the top-bar mode icon when the mode changes. On its own this
+extension keeps the plain stock icon swap; nothing here animates.
+- The top-bar mode `St.Icon` gets the style class `axb35-power-indicator-icon` (beside
+  `system-status-icon`). Add it to the Styling table above and to the README "Theming hooks".
+- `Indicator.update()` writes `_modeIcon.icon_name` only when the name differs from the last one it
+  wrote (keep it in a field, start `null`). Every power poll calls `update()`; rewriting the same name
+  replaces the icon's gicon and would undo a theme's icon (Andromeda's owned glyph) every few seconds.
+  The watts label and accessible name keep updating on every call.
+- Tests: `update()` with the same mode twice writes the icon once; a mode change writes the new name;
+  the class is present.
