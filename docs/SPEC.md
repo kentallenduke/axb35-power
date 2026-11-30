@@ -208,11 +208,14 @@ of stylesheet load order, and they don't exist when Andromeda isn't installed. C
 | `axb35-power-mode`, plus `axb35-power-mode-active` on the active one | the three mode rows |
 | `axb35-power-mode-icon`, `axb35-power-mode-title`, `axb35-power-mode-subtitle`, `axb35-power-mode-watts` | parts of a mode row |
 | `axb35-power-hint`, `axb35-power-sensors`, `axb35-power-status` | hint row, temperature/fan row, E3 status block |
-| `axb35-power-qs-subtitle`, `axb35-power-qs-hint` | Q2 subtitles and hint |
-| `axb35-power-muted` | every secondary label (header subtitle, "limit" caption, status body, mode subtitles and watts, hint, sensors, graph caption) |
+| `axb35-power-qs-menu` | (Rev 4) Power Mode details menu box while decorated |
+| `axb35-power-qs-subtitle`, `axb35-power-qs-watts` | Q2 profile subtitle and trailing wattage |
+| `axb35-power-qs-hint`, `axb35-power-qs-hint-icon` | Q2 hint row and front-button icon |
+| `axb35-power-muted` | secondary labels in M1, Q2 profile rows and hint, and the OSD pill subtitle |
 | `axb35-power-graph-box` | (Rev 2) the box holding the graph and its caption (one tile in Andromeda) |
 | `axb35-power-hint-icon`, `axb35-power-settings`, `axb35-power-settings-chevron` | (Rev 2) the hint's button icon; the "Power Mode settings" item and its trailing chevron |
-| `axb35-power-osd-container`, `axb35-power-osd`, `axb35-power-osd-header`, `axb35-power-osd-label`, `axb35-power-osd-mode` | (Rev 2) the E1 card: per-monitor full-size container, the card, its header row, the group label, each mode row (plus `axb35-power-mode-active` and the M1 part classes inside) |
+| `axb35-power-osd-container`, `axb35-power-osd` | (Rev 4) E1 work-area container and pill. Set `-axb35-osd-x-align` and `-axb35-osd-y-align` on the container (0 start, 0.5 center, 1 end, default 0.5 / 1) |
+| `axb35-power-osd-icon`, `axb35-power-osd-title`, `axb35-power-osd-subtitle`, `axb35-power-osd-button` | (Rev 4) E1 mode icon, title, subtitle and front-button glyph |
 | `axb35-power-linked` | on the indicator button while `link-power-mode` is on (Andromeda hides the stock Power Mode icon by it) |
 
 Toggle `axb35-power-mode-active` by add/remove of the class (no per-frame inline styles). Andromeda's
@@ -349,7 +352,7 @@ fullscreen skip, non-reactive card, `Atk.Role.NOTIFICATION` and accessible name 
   `axb35-power-button-symbolic.svg` gicon), `y_align` CENTER on all three.
 - Remove the Rev 2 header, group label, three rows and hint from the card, and their code. The live-draw
   polling while a card shows stays (it now feeds the subtitle). The subtitle's width must not jump on each
-  2 s tick: pad the watts like the top bar does (`padWatts`) and keep the label from shrinking the card
+  2 s tick: no figure-space padding (it shows as a gap in the middle of the line); keep the label from shrinking the card
   (the card never gets narrower while shown; growing for a wider mode name is fine).
 - Each press updates icon, title, subtitle and accessible name in place (no rebuild).
 - **Placement hook:** the card's alignment in its work-area container comes from two CSS custom properties on

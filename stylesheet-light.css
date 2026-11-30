@@ -3,12 +3,14 @@
 @import url("stylesheet.css");
 
 .axb35-power-muted,
-.axb35-power-hint-icon {
+.axb35-power-hint-icon,
+.axb35-power-qs-hint-icon {
     color: rgba(0, 0, 0, 0.6);
 }
 
 .axb35-power-high-contrast .axb35-power-muted,
-.axb35-power-high-contrast .axb35-power-hint-icon {
+.axb35-power-high-contrast .axb35-power-hint-icon,
+.axb35-power-high-contrast .axb35-power-qs-hint-icon {
     color: #ffffff;
 }
 
@@ -19,12 +21,7 @@
     border: 1px solid rgba(255, 255, 255, 0.02);
 }
 
-.axb35-power-osd .axb35-power-muted,
-.axb35-power-osd .axb35-power-hint-icon,
-.axb35-power-osd-label {
+.axb35-power-osd .axb35-power-osd-subtitle,
+.axb35-power-osd-button {
     color: rgba(255, 255, 255, 0.6);
-}
-
-.axb35-power-osd-mode.axb35-power-mode-active .axb35-power-muted {
-    color: st-transparentize(-st-accent-fg-color, 0.15);
 }
