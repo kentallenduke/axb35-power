@@ -326,3 +326,59 @@ extension keeps the plain stock icon swap; nothing here animates.
   The watts label and accessible name keep updating on every call.
 - Tests: `update()` with the same mode twice writes the icon once; a mode change writes the new name;
   the class is present.
+
+## Rev 4 (2026-11-29): the write fix, the S1 pill OSD, hooks for the QA Power Mode page
+Mockups (user picks 11-29): slim OSD **S1** https://claude.ai/artifact/X62VUBqM7RiSJyi2GPPNCf and Power Mode page
+**QA** https://claude.ai/artifact/5MdDnPCktJfk94P1ubzE22 (copies in Andromeda's docs/specs/97-axb35-power-osd-mockups.html
+and 97-axb35-power-qs-mockups.html). The look is Andromeda's (its spec 97 Rev 4); this extension supplies content,
+class names and a stock look.
+
+### 1. EC write (separate commit, done first)
+`writeMode()` wrote a `Uint8Array` with `write_all_async`; GJS doesn't keep the buffer alive across the async call,
+so the driver got garbage and answered EINVAL, and no write from the extension ever worked. It now writes a
+`GLib.Bytes` with `write_bytes_async` and treats a short write as a failure. A unit test writes a temp file.
+
+### 2. E1 becomes the S1 pill (`lib/osd.js`)
+Same trigger, timing (200 ms fade in, 2000 ms after the last press, 200 ms fade out), per-monitor containers,
+fullscreen skip, non-reactive card, `Atk.Role.NOTIFICATION` and accessible name as Rev 2. The content changes:
+- The card `axb35-power-osd` becomes **horizontal**, one row: the current mode's icon
+  (`axb35-power-osd-icon`, the mode's GNOME icon), a vertical text column (`x_expand`) with the mode name
+  (`axb35-power-osd-title`; "Power Saver" when linked, "Quiet" when not, as Rev 2) and the subtitle
+  (`axb35-power-osd-subtitle axb35-power-muted`): `_('%d W limit · APU %d W now')` with a reading,
+  `_('%d W limit')` until one exists; then the front-button glyph (`axb35-power-osd-button`, the existing
+  `axb35-power-button-symbolic.svg` gicon), `y_align` CENTER on all three.
+- Remove the Rev 2 header, group label, three rows and hint from the card, and their code. The live-draw
+  polling while a card shows stays (it now feeds the subtitle). The subtitle's width must not jump on each
+  2 s tick: pad the watts like the top bar does (`padWatts`) and keep the label from shrinking the card
+  (the card never gets narrower while shown; growing for a wider mode name is fine).
+- Each press updates icon, title, subtitle and accessible name in place (no rebuild).
+- **Placement hook:** the card's alignment in its work-area container comes from two CSS custom properties on
+  `.axb35-power-osd-container`, read from its theme node at show time with `lookup_double(name, false)`:
+  `-axb35-osd-x-align` and `-axb35-osd-y-align`, 0 = start, 0.5 = center, 1 = end (map to
+  `Clutter.ActorAlign.START/CENTER/END`; anything else rounds to the nearest; missing = the stock default
+  0.5 / 1, bottom center). `ActorAlign` START/END already follow the text direction. The stylesheet sets
+  nothing (stock stays bottom center). Margins stay CSS (`margin-bottom` 32px stock).
+- **Stock look** (stylesheet.css sizes, colors in the per-scheme files, as G5 Rev 2): the card uses the
+  `.osd-window` colors per scheme, `border-radius: 999px`, padding `8px 16px 8px 12px`, spacing 12px,
+  `min-width: 260px`; icon 20px; title bold at the stock OSD label size; subtitle muted, one step smaller;
+  button glyph 16px muted. No circle, no blurred shadow.
+- Add the new classes to the Styling table and the README "Theming hooks" (with the two custom
+  properties); drop `axb35-power-osd-header`, `axb35-power-osd-label`, `axb35-power-osd-mode` from both.
+
+### 3. Hooks for QA (`lib/powerMode.js`, only while decorating: linked and the driver present)
+- `axb35-power-qs-menu` on the Power Mode toggle's `menu.box`; removed when decoration stops and on disable.
+- Each profile item gets a trailing watts label `axb35-power-qs-watts axb35-power-muted` (`_('%d W')`, that
+  mode's watts setting, `y_align` CENTER, after the subtitle column; updated with the subtitles).
+- The hint item gets the front-button icon first (`axb35-power-qs-hint-icon`, 16px, `y_align` CENTER), before
+  its label.
+- **Live draw in the menu header:** while the Power Mode menu is open, the stock header subtitle shows
+  `_('APU drawing %d W now')` through the public `menu.setHeader(icon, title, subtitle)`, passing back the
+  header's current icon (`_headerIcon.gicon`) and title (`_headerTitle.text`) so the stock look keeps them;
+  hidden (`''`) until the first reading. On menu close, when decoration stops and on disable, call
+  `setHeader` again with an empty subtitle. Wattage polling runs while this menu is open even when the
+  top-bar wattage is hidden (extend the controller's `_syncPowerTimer` condition; connect the toggle
+  menu's `open-state-changed`, disconnect on disable). Never touch the header while the menu is unmapping
+  (do it from the signal, not from map/unmap).
+- Tests: the placement lookup maps 0/0.5/1/missing; the OSD subtitle strings with and without a reading;
+  the QS watts label and hint icon exist while decorated and are gone (and the box class removed) after
+  decoration stops.
