@@ -351,9 +351,10 @@ fullscreen skip, non-reactive card, `Atk.Role.NOTIFICATION` and accessible name 
   `_('%d W limit')` until one exists; then the front-button glyph (`axb35-power-osd-button`, the existing
   `axb35-power-button-symbolic.svg` gicon), `y_align` CENTER on all three.
 - Remove the Rev 2 header, group label, three rows and hint from the card, and their code. The live-draw
-  polling while a card shows stays (it now feeds the subtitle). The subtitle's width must not jump on each
-  2 s tick: no figure-space padding (it shows as a gap in the middle of the line); keep the label from shrinking the card
-  (the card never gets narrower while shown; growing for a wider mode name is fine).
+  polling while a card shows feeds the subtitle. Before showing the pill, reserve the subtitle label's
+  preferred width for the localized full line using 888 for both the limit and the reading. Measure at the
+  current font size. Wattage ticks keep that width, and the card can grow for a wider mode name and holds
+  its widest size until it hides.
 - Each press updates icon, title, subtitle and accessible name in place (no rebuild).
 - **Placement hook:** the card's alignment in its work-area container comes from two CSS custom properties on
   `.axb35-power-osd-container`, read from its theme node at show time with `lookup_double(name, false)`:
@@ -375,13 +376,13 @@ fullscreen skip, non-reactive card, `Atk.Role.NOTIFICATION` and accessible name 
 - The hint item gets the front-button icon first (`axb35-power-qs-hint-icon`, 16px, `y_align` CENTER), before
   its label.
 - **Live draw in the menu header:** while the Power Mode menu is open, the stock header subtitle shows
-  `_('APU drawing %d W now')` through the public `menu.setHeader(icon, title, subtitle)`, passing back the
-  header's current icon (`_headerIcon.gicon`) and title (`_headerTitle.text`) so the stock look keeps them;
-  hidden (`''`) until the first reading. On menu close, when decoration stops and on disable, call
-  `setHeader` again with an empty subtitle. Wattage polling runs while this menu is open even when the
-  top-bar wattage is hidden (extend the controller's `_syncPowerTimer` condition; connect the toggle
-  menu's `open-state-changed`, disconnect on disable). Never touch the header while the menu is unmapping
-  (do it from the signal, not from map/unmap).
+  `_('APU drawing %d W now')`. Update `menu._headerSubtitle`'s `text` and `visible` (`!!text`), which
+  Andromeda mirrors into its own header. Leave stock header visibility alone. A single tracked GLib idle
+  coalesces updates and clears on menu close or when decoration stops, keeping subtitle updates off the
+  `open-state-changed` stack. In the idle, recheck that the feature is enabled and the toggle, menu and
+  subtitle still exist. Show the reading only while decorated, open and a reading is available. On disable,
+  remove the pending idle and clear the subtitle synchronously if its actor is still alive. Poll while the
+  decorated menu is open even when top-bar wattage is hidden, and disconnect the menu signal on disable.
 - Tests: the placement lookup maps 0/0.5/1/missing; the OSD subtitle strings with and without a reading;
   the QS watts label and hint icon exist while decorated and are gone (and the box class removed) after
   decoration stops.

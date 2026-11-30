@@ -3,11 +3,20 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {getMode, modeForProfile, padWatts, wattsKey} from '../lib/modes.js';
+import {isIoError} from '../lib/driver.js';
+import {ModeLink} from '../lib/link.js';
+import {getMode, modeForProfile, wattsKey} from '../lib/modes.js';
 
 function assert(condition, message) {
     if (!condition)
         throw new Error(message);
+}
+
+function nextIdle() {
+    return new Promise(resolve => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    }));
 }
 
 // The normal GJS test runner has no Shell stage or resource modules.
@@ -62,10 +71,17 @@ class Actor {
     }
 
     add_accessible_state() {}
+
+    get_preferred_width() { return [0, 0]; }
 }
 
 class Label extends Actor {
     clutter_text = {set_line_wrap() {}, set_line_wrap_mode() {}, set_ellipsize() {}};
+
+    get_preferred_width() {
+        const width = this.width >= 0 ? this.width : this.text.length * (this.characterWidth ?? 12);
+        return [0, width];
+    }
 }
 
 function hasClass(actor, name) {
@@ -107,7 +123,13 @@ const buttonIcon = {};
     }
     class BoxLayout extends Widget {
         queue_relayout() {}
-        vfunc_get_preferred_width() { return this.preferredWidth; }
+        get_preferred_width(forHeight) { return this.vfunc_get_preferred_width(forHeight); }
+        vfunc_get_preferred_width(forHeight) {
+            const widths = this.children.map(child => child.get_preferred_width(forHeight)[1]);
+            const width = this.orientation === Clutter.Orientation.VERTICAL
+                ? Math.max(0, ...widths) : widths.reduce((sum, childWidth) => sum + childWidth, 0);
+            return [0, width];
+        }
         remove_transition() {}
         ease({opacity}) { this.opacity = opacity; }
     }
@@ -115,7 +137,7 @@ const buttonIcon = {};
         disconnectObject() {}};
     layoutManager.uiGroup.set_child_above_sibling = () => {};
     const ButtonOsd = loadFeature('osd.js', 'ButtonOsd', {
-        Atk, Clutter, GLib, getMode, padWatts, wattsKey,
+        Atk, Clutter, GLib, getMode, wattsKey,
         GObject: {registerClass: cls => cls},
         St: {Widget, BoxLayout, Label, Icon: Actor},
         Layout: {MonitorConstraint: class {}},
@@ -133,13 +155,18 @@ const buttonIcon = {};
     assert(title.text === 'Power Saver' && subtitle.text === '55 W limit', 'linked title and limit alone');
     assert(card.accessible_name === 'Power Mode: Power Saver, up to 55 W', 'accessible state');
     assert(button.gicon === buttonIcon && hasClass(button, 'axb35-power-osd-button'), 'button glyph');
-    osd.updateWatts(7);
-    assert(subtitle.text === '55 W limit · APU 7 W now', 'OSD draw shows the plain reading');
-    card.preferredWidth = [260, 300];
-    assert(card.vfunc_get_preferred_width(-1)[1] === 300, 'pill grows to fit the reading');
+    const reservedWidth = card.get_preferred_width(-1)[1];
+    osd.updateWatts(9);
+    assert(subtitle.text === '55 W limit · APU 9 W now', 'OSD draw shows the plain reading');
+    const widthAtNineWatts = card.get_preferred_width(-1)[1];
+    osd.updateWatts(120);
+    assert(subtitle.text === '55 W limit · APU 120 W now' &&
+        card.get_preferred_width(-1)[1] === widthAtNineWatts && widthAtNineWatts === reservedWidth,
+        'the subtitle width is reserved from the start and holds from 9 W to 120 W');
 
     const x = '-axb35-osd-x-align';
     const y = '-axb35-osd-y-align';
+    title.characterWidth = 40;
     for (const [value, alignment] of [[0, START], [0.5, CENTER], [1, END], [0.8, END]]) {
         properties.set(x, value);
         properties.set(y, value);
@@ -152,14 +179,17 @@ const buttonIcon = {};
     assert(card.x_align === END && card.y_align === START, 'the axes can be set independently');
     assert(title.text === 'Performance' && icon.icon_name === getMode('performance').icon,
         'later button press updates the same actors');
+    const widthWithWideTitle = card.get_preferred_width(-1)[1];
+    assert(widthWithWideTitle > reservedWidth, 'a wide mode title can grow the pill');
     osd.updateWatts(null);
     assert(subtitle.text === '120 W limit', 'OSD can go back to reporting the limit alone');
-    card.preferredWidth = [260, 270];
-    assert(card.vfunc_get_preferred_width(-1)[1] === 300, 'pill holds its width while visible');
+    title.characterWidth = 12;
+    osd.show('quiet');
+    assert(card.get_preferred_width(-1)[1] === widthWithWideTitle, 'pill holds its width while visible');
     osd.hide();
     linked = false;
     osd.show('quiet');
-    assert(title.text === 'Quiet' && card.vfunc_get_preferred_width(-1)[1] === 270,
+    assert(title.text === 'Quiet' && card.get_preferred_width(-1)[1] === reservedWidth,
         'the next display uses its own width and the unlinked title');
     osd.disable();
 }
@@ -175,13 +205,33 @@ const buttonIcon = {};
         connect() {}
     }
     const stSettings = {high_contrast: true, connectObject() {}, disconnectObject() {}};
-    const headerIcon = {};
+    class HeaderSubtitle extends Label {
+        set(props) {
+            assert(!this.destroyed, 'do not update a destroyed subtitle');
+            Object.assign(this, props);
+        }
+
+        connectObject(signal, callback) {
+            assert(signal === 'destroy', 'track subtitle lifetime');
+            this.onDestroy = callback;
+        }
+
+        disconnectObject() {
+            assert(!this.destroyed, 'do not disconnect from a destroyed subtitle');
+            this.onDestroy = null;
+        }
+
+        destroy() {
+            this.destroyed = true;
+            this.onDestroy?.();
+        }
+    }
+    const headerSubtitle = new HeaderSubtitle({text: '', visible: false});
     const menu = {
         box: new Actor(),
         isOpen: false,
-        _headerIcon: {gicon: headerIcon},
-        _headerTitle: {text: 'Power Mode'},
-        _headerSubtitle: {text: '', visible: false},
+        _header: new Actor({visible: false}),
+        _headerSubtitle: headerSubtitle,
         connectObject(signal, callback) {
             assert(signal === 'open-state-changed', 'watch the menu open state');
             this.openChanged = callback;
@@ -191,9 +241,8 @@ const buttonIcon = {};
             this.isOpen = open;
             this.openChanged?.(this, open);
         },
-        setHeader(icon, title, subtitle) {
-            assert(icon === headerIcon && title === 'Power Mode', 'pass the stock icon and title back');
-            this._headerSubtitle = {text: subtitle, visible: Boolean(subtitle)};
+        setHeader() {
+            throw new Error('live draw must preserve the stock header visibility');
         },
     };
     const profileSection = {
@@ -251,19 +300,31 @@ const buttonIcon = {};
     feature.update('balanced', true, false);
     assert(watts.text === '90 W' && stack.children[1].text === 'Up to 90 W', 'limits update together');
     menu.setOpen(true);
-    assert(!menu._headerSubtitle.visible && controller._powerTimer, 'opening starts polling without the top bar');
-    await Promise.resolve();
-    assert(menu._headerSubtitle.text === 'APU drawing 0 W now', 'the poll feeds the header, including zero');
-    menu.setOpen(false);
+    assert(!headerSubtitle.visible && controller._powerTimer, 'opening starts polling without the top bar');
+    await nextIdle();
+    assert(headerSubtitle.text === 'APU drawing 0 W now' && headerSubtitle.visible && !menu._header.visible,
+        'the idle displays a zero reading with the stock header hidden');
+    feature.updateWatts(5);
+    const headerIdle = feature._headerIdle;
     feature.updateWatts(8);
-    assert(!menu._headerSubtitle.visible && !controller._powerTimer, 'close clears the header and stops polling');
+    assert(headerIdle && feature._headerIdle === headerIdle && headerSubtitle.text === 'APU drawing 0 W now',
+        'readings share a single queued idle');
+    await nextIdle();
+    assert(headerSubtitle.text === 'APU drawing 8 W now', 'the idle uses the latest reading');
+    menu.setOpen(false);
+    assert(headerSubtitle.visible && !controller._powerTimer, 'closing stops polling and defers the clear');
+    await nextIdle();
+    assert(!headerSubtitle.visible && headerSubtitle.text === '', 'the idle clears the closed menu');
 
     menu.setOpen(true);
+    await nextIdle();
     feature.update('balanced', false, false);
     const [restored] = profileSection.box.children;
     assert(profileSection.box.children.length === 1 && restored.children.length === 1 &&
         restored.children[0] === restored.label, 'unlink drops the profile labels and hint');
-    assert(!hasClass(menu.box, 'axb35-power-qs-menu') && !menu._headerSubtitle.visible &&
+    assert(headerSubtitle.visible, 'unlink defers the clear');
+    await nextIdle();
+    assert(!hasClass(menu.box, 'axb35-power-qs-menu') && !headerSubtitle.visible &&
         !controller._powerTimer, 'unlink clears the details class, header and polling demand');
     assert(hasClass(profileSection.box, 'axb35-power-high-contrast'), 'high contrast hook remains');
 
@@ -275,12 +336,62 @@ const buttonIcon = {};
 
     toggle._proxy.Profiles = ['balanced'];
     feature.update('balanced', true, false);
+    await nextIdle();
+    assert(headerSubtitle.visible, 'relink restores the reading');
     feature.updateWatts(13);
+    const pendingIdle = feature._headerIdle;
     feature.disable();
     controller._syncPowerTimer();
-    assert(!menu.openChanged && !menu._headerSubtitle.visible && !hasClass(menu.box, 'axb35-power-qs-menu') &&
+    assert(!menu.openChanged && !headerSubtitle.visible && !menu._header.visible &&
+        !hasClass(menu.box, 'axb35-power-qs-menu') &&
         profileSection.box.children.length === 1 && profileSection.box.children[0].children.length === 1,
-        'disable disconnects the menu and restores its contents');
+        'disable clears the subtitle synchronously and restores the menu contents');
+    assert(pendingIdle && !GLib.MainContext.default().find_source_by_id(pendingIdle),
+        'disable removes the pending header idle');
+
+    feature.enable();
+    feature.updateWatts(15);
+    headerSubtitle.destroy();
+    await nextIdle();
+    feature.disable();
+    controller._syncPowerTimer();
+}
+
+{
+    const writes = [];
+    const profileWrites = [];
+    const Controller = loadFeature('controller.js', 'Controller', {
+        Gio, GLib, modeForProfile,
+        Driver: {
+            isIoError,
+            modeAccess: async () => ({present: true, writable: true}),
+            readMode: async () => ({mode: 'balanced', status: 'ready'}),
+            writeMode: async mode => {
+                writes.push(mode);
+                throw new Gio.IOErrorEnum({code: Gio.IOErrorEnum.FAILED, message: 'Short write to power_mode'});
+            },
+        },
+        setActiveProfile: async (_proxy, profile) => profileWrites.push(profile),
+    });
+    const controller = new Controller();
+    controller._cancellable = new Gio.Cancellable();
+    controller._link = new ModeLink();
+    controller._modeTimer = 1;
+    controller._modeStatus = 'ready';
+    controller._link.observeMode('balanced', 0);
+    controller._link.observeProfile('balanced');
+    controller._link.setLinked(true);
+
+    controller._dispatch(controller._link.observeProfile('performance'));
+    await nextIdle();
+    assert(writes.join() === 'performance' && !profileWrites.length, 'attempt the selected mode');
+    await controller._pollMode();
+    await nextIdle();
+    assert(writes.join() === 'performance,performance' && !profileWrites.length, 'retry after a mismatched readback');
+    await controller._pollMode();
+    await controller._pollMode();
+    assert(writes.join() === 'performance,performance' && profileWrites.join() === 'balanced',
+        'two failed writes restore the linked profile to the confirmed EC mode');
 }
 
 print('power UI tests passed');
