@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import {cleanCpuName, getMode, MODES, modeForProfile, padWatts, profileForMode, wattsKey} from '../lib/modes.js';
+import {cleanCpuName, getMode, MODES, modeForProfile, profileForMode, wattsKey} from '../lib/modes.js';
 
 function equal(actual, expected) {
     if (actual !== expected)
@@ -23,9 +23,6 @@ for (const [id, profile, level, icon] of [
 equal(getMode('constructor'), null);
 equal(modeForProfile('custom'), null);
 equal(profileForMode(null), null);
-equal(padWatts(1), '\u2007\u20071');
-equal(padWatts(13), '\u200713');
-equal(padWatts(999), '999');
 
 equal(cleanCpuName('AMD RYZEN AI MAX+ 395 w/ Radeon 8060S'), 'Ryzen AI Max+ 395');
 equal(cleanCpuName('Intel(R) Core(TM) i7-13700HX Processor'), 'Core i7-13700HX');

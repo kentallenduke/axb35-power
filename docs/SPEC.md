@@ -55,8 +55,9 @@ Unknown or missing mode: `dialog-question-symbolic`. Load icons by name (St.Icon
 `PanelMenu.Button` added with `Main.panel.addToStatusArea(uuid, button, 0, 'right')`. Shown only while
 `show-indicator` is on (destroyed or hidden when off: no polling for it then). Content left to right:
 a wattage `St.Label` ("13 W", hidden when `show-power` is off or no hwmon was found), then the mode icon
-(`style_class: 'system-status-icon'`). The wattage keeps a constant width from 1 to 999 W: pad the number
-to three digits with U+2007 FIGURE SPACE and use `font-feature-settings: "tnum"` in CSS. Accessible name
+(`style_class: 'system-status-icon'`). The wattage is not padded (a 3-digit figure-space pad left an empty
+gap in the pill at single-digit readings); `font-feature-settings: "tnum"` in CSS keeps its width steady
+until the digit count changes. Accessible name
 "APU power, Balanced, 13 watts".
 
 **Stock Power Mode icon:** GNOME shows its own profile icon in the top bar whenever the profile isn't
